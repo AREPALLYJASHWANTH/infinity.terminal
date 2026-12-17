@@ -1,0 +1,6 @@
+{
+  "name": "Infinity Terminal",
+  "description": "Native Android Linux terminal with independent Ubuntu 24.04 LTS and Kali Linux ARM64 environments, PTY terminal engine, APT package management, and filesystem browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

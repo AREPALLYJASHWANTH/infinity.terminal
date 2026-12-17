@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Infinity Terminal</string>
+    <string name="app_tagline">Dual-Distro Native ARM64 Linux Workspace</string>
+    <string name="choose_distro_title">Choose a Linux Distribution</string>
+    <string name="choose_distro_subtitle">Choose your Linux environment</string>
+    <string name="choose_distro_desc">Select one or install both Linux distributions according to your needs.</string>
+    <string name="ubuntu_name">Ubuntu</string>
+    <string name="ubuntu_version">24.04 LTS</string>
+    <string name="ubuntu_desc">A powerful Linux environment for general use and development.</string>
+    <string name="kali_name">Kali Linux</string>
+    <string name="kali_version">Rolling</string>
+    <string name="kali_desc">A Debian-based Linux distribution focused on security testing and learning.</string>
+    <string name="tag_arm64">ARM64</string>
+    <string name="tag_apt">APT</string>
+    <string name="skip_for_now">Skip for Now</string>
+    <string name="install_selected_zero">Install Selected</string>
+    <string name="installing_linux">Installing Linux</string>
+    <string name="installation_complete">Installation Complete</string>
+    <string name="go_to_dashboard">Go to Dashboard</string>
+    <string name="developer_info_title">Developer Information</string>
+    <string name="developer_name">AREPALLY JASHWANTH</string>
+    <string name="dev_link_telegram_title">Telegram</string>
+    <string name="dev_link_telegram_desc">Join our Telegram community</string>
+    <string name="dev_link_youtube_title">YouTube</string>
+    <string name="dev_link_youtube_desc">Subscribe to our YouTube channel</string>
+    <string name="dev_link_github_title">GitHub</string>
+    <string name="dev_link_github_desc">Explore our GitHub projects</string>
+    <string name="error_no_browser_app">No supported browser or app found to open link.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="infinity_bg">#090914</color>
+    <color name="infinity_surface">#171426</color>
+    <color name="infinity_primary">#8B3DFF</color>
+</resources>

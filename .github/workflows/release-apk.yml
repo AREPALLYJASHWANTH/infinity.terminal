@@ -1,0 +1,150 @@
+name: Release APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish a GitHub Release with the signed APK"
+        required: false
+        type: boolean
+        default: true
+      release_tag:
+        description: "Release tag when publishing manually (e.g. v1.0.0)"
+        required: false
+        type: string
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-apk:
+    name: Build & Release Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare keystores
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          fi
+
+          KEYSTORE_FILE="${{ runner.temp }}/release-upload.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=repository-secret" >> "$GITHUB_ENV"
+          else
+            EPHEMERAL_PASS="ci-ephemeral-$(date +%s)"
+            keytool -genkeypair -noprompt -v \
+              -keystore "$KEYSTORE_FILE" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$EPHEMERAL_PASS" \
+              -keypass "$EPHEMERAL_PASS" \
+              -dname "CN=Infinity Terminal CI, OU=Mobile, O=Infinity Terminal, L=Unknown, ST=Unknown, C=US"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=ephemeral-ci" >> "$GITHUB_ENV"
+            echo "::notice::KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets are not set; generated an ephemeral CI signing key (alias: upload)."
+          fi
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Prepare release APK and SHA-256 checksum
+        run: |
+          APK_SOURCE=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
+          if [ -z "$APK_SOURCE" ] || [ ! -f "$APK_SOURCE" ]; then
+            echo "Release APK not found in app/build/outputs/apk/release"
+            exit 1
+          fi
+
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            VERSION_LABEL="${{ github.ref_name }}"
+          elif [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
+            VERSION_LABEL="${{ inputs.release_tag }}"
+          else
+            VERSION_LABEL="v1.0.0-${GITHUB_SHA::7}"
+          fi
+
+          mkdir -p release-artifacts
+          OUT_APK="release-artifacts/Infinity-Terminal-${VERSION_LABEL}.apk"
+          cp "$APK_SOURCE" "$OUT_APK"
+          (cd release-artifacts && sha256sum "Infinity-Terminal-${VERSION_LABEL}.apk" > "Infinity-Terminal-${VERSION_LABEL}.apk.sha256")
+
+          echo "VERSION_LABEL=$VERSION_LABEL" >> "$GITHUB_ENV"
+          echo "APK_FILENAME=Infinity-Terminal-${VERSION_LABEL}.apk" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$(awk '{print $1}' "release-artifacts/Infinity-Terminal-${VERSION_LABEL}.apk.sha256")" >> "$GITHUB_ENV"
+
+          {
+            echo "### Infinity Terminal Release APK"
+            echo "- **Version:** \`${VERSION_LABEL}\`"
+            echo "- **Artifact:** \`Infinity-Terminal-${VERSION_LABEL}.apk\`"
+            echo "- **SHA-256:** \`$(awk '{print $1}' "release-artifacts/Infinity-Terminal-${VERSION_LABEL}.apk.sha256")\`"
+            echo "- **Signing:** \`${SIGNING_MODE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: infinity-terminal-release-apk
+          path: release-artifacts/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+          name: Infinity Terminal ${{ env.VERSION_LABEL }}
+          generate_release_notes: true
+          body: |
+            ## Infinity Terminal (${{ env.VERSION_LABEL }})
+
+            - **APK:** `${{ env.APK_FILENAME }}`
+            - **SHA-256:** `${{ env.APK_SHA256 }}`
+            - **Signing mode:** `${{ env.SIGNING_MODE }}`
+          files: |
+            release-artifacts/*.apk
+            release-artifacts/*.apk.sha256
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/release-upload.jks"
